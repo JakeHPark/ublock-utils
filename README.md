@@ -5,12 +5,42 @@ rewrite page content, redirect URLs, and automate small site-specific tasks.
 
 ## Install
 
+### Home Manager
+
+Add the flake input:
+
+~~~nix
+inputs.ublock-utils.url = "github:JakeHPark/ublock-utils";
+~~~
+
+Import the module in your Home Manager configuration, with the flake inputs in
+scope:
+
+~~~nix
+{
+  imports = [ inputs.ublock-utils.homeModules.default ];
+  ublock-utils.enable = true;
+}
+~~~
+
+The module configures uBlock Origin in every Firefox profile declared through
+Home Manager. Keep Firefox and uBlock Origin in your existing configuration.
+Home Manager manages the extension's settings storage when this module is
+enabled, so declare any uBlock settings you want to keep.
+
+The module enables advanced-user mode and points uBlock Origin at
+`ublock-utils.js`. It sets the three update values to `1` by default.
+Set `ublock-utils.forceImmediateUpdate = false;` to leave those update values
+to uBlock Origin or your own configuration.
+
+### Manual setup
+
 1. Open the uBlock Origin dashboard and enable **I am an advanced user** under
    **Settings**. Open the advanced settings with the gear icon beside it.
-2. Set **userResourcesLocation** to the raw scriptlet URL below. If you already
+2. Set `userResourcesLocation` to the raw scriptlet URL below. If you already
    use other resource URLs, add this one separated by a space. Apply the change.
 
-   https://raw.githubusercontent.com/JakeHPark/ublock-utils/main/ublock-scriptlets.js
+   https://raw.githubusercontent.com/JakeHPark/ublock-utils/main/ublock-utils.js
 
 3. In **My filters**, add a rule for the site you want to change. Apply the
    filter and reload the page. Either the full scriptlet name or its short alias
@@ -23,7 +53,7 @@ matches and <code>$1</code> to insert the first capture group. An empty
 replacement removes the matched text.
 
 See the [uBlock Origin advanced settings documentation](https://github.com/gorhill/uBlock/wiki/Advanced-settings#userresourceslocation)
-for resource loading and caching.
+for more resource loading and caching. To ensure the scriptlet remains loaded even after the cache gets purged, or to ensure that it loads immediately on startup, also set `autoUpdateAssetFetchPeriod`, `autoUpdateDelayAfterLaunch` and `autoUpdatePeriod` to `1`. This is especially relevant on Android. On Android, you may also need to enable the logger by adding `+logger` to `uiPopupConfig`.
 
 ## Scriptlets
 
