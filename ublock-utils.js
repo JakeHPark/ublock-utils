@@ -11,22 +11,18 @@ function replaceInTitle(find = "", replacement = "") {
 	function escapeRegex(text) {
 		return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 	}
-	function parseRegex(input, fallback = /.?/) {
-		if (input === "") {
-			return fallback;
+	function parseRegex(input) {
+		if (!input.startsWith("/")) {
+			return new RegExp(escapeRegex(input), "g");
 		}
-		const match = /^\/([\s\S]*)\/([dgimsuvy]*)$/.exec(input);
-		if (match) {
-			try {
-				return new RegExp(match[1], match[2]);
-			} catch {
-				return fallback;
-			}
+		const end = input.lastIndexOf("/");
+		if (end === 0) {
+			return null;
 		}
 		try {
-			return new RegExp(escapeRegex(input), "g");
+			return new RegExp(input.slice(1, end), input.slice(end + 1));
 		} catch {
-			return fallback;
+			return null;
 		}
 	}
 	function runAt(state, fn) {
@@ -58,25 +54,35 @@ function replaceInTitle(find = "", replacement = "") {
 		return;
 	}
 	const re = parseRegex(find);
-	let locked = false;
+	if (re === null) {
+		return;
+	}
+	const written = new WeakMap();
+	function findTitle() {
+		return document.querySelector("head > title") || document.querySelector("title");
+	}
 	function apply() {
-		if (locked) {
+		const titleNode = findTitle();
+		const owner = titleNode || document;
+		const current = titleNode ? titleNode.textContent || "" : document.title;
+		if (written.get(owner) === current) {
 			return;
 		}
-		const titleNode =
-			document.querySelector("head > title") || document.querySelector("title");
-		const current = titleNode ? titleNode.textContent || "" : document.title;
 		const next = current.replace(re, replacement);
 		re.lastIndex = 0;
 		if (next === current) {
 			return;
 		}
-		locked = true;
-		document.title = next;
-		if (titleNode && titleNode.textContent !== next) {
+		written.set(owner, next);
+		if (titleNode) {
 			titleNode.textContent = next;
+		} else {
+			document.title = next;
+			const createdTitle = findTitle();
+			if (createdTitle) {
+				written.set(createdTitle, next);
+			}
 		}
-		locked = false;
 	}
 	function start() {
 		apply();
@@ -109,22 +115,18 @@ function replaceInAttr(
 	function escapeRegex(text) {
 		return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 	}
-	function parseRegex(input, fallback = /.?/) {
-		if (input === "") {
-			return fallback;
+	function parseRegex(input) {
+		if (!input.startsWith("/")) {
+			return new RegExp(escapeRegex(input), "g");
 		}
-		const match = /^\/([\s\S]*)\/([dgimsuvy]*)$/.exec(input);
-		if (match) {
-			try {
-				return new RegExp(match[1], match[2]);
-			} catch {
-				return fallback;
-			}
+		const end = input.lastIndexOf("/");
+		if (end === 0) {
+			return null;
 		}
 		try {
-			return new RegExp(escapeRegex(input), "g");
+			return new RegExp(input.slice(1, end), input.slice(end + 1));
 		} catch {
-			return fallback;
+			return null;
 		}
 	}
 	function runAt(state, fn) {
@@ -172,6 +174,10 @@ function replaceInAttr(
 	}
 	const attrRe = parseRegex(attrNamePattern);
 	const valueRe = parseRegex(find);
+	if (attrRe === null || valueRe === null) {
+		return;
+	}
+	const written = new WeakMap();
 	let rafId = 0;
 	function patchNode(root) {
 		eachMatch(root, selector, (node) => {
@@ -179,14 +185,23 @@ function replaceInAttr(
 				return;
 			}
 			const attrs = Array.from(node.attributes);
+			let values = written.get(node);
 			for (const attr of attrs) {
 				attrRe.lastIndex = 0;
 				if (!attrRe.test(attr.name)) {
 					continue;
 				}
+				if (values?.get(attr.name) === attr.value) {
+					continue;
+				}
 				const next = attr.value.replace(valueRe, replacement);
 				valueRe.lastIndex = 0;
 				if (next !== attr.value) {
+					if (!values) {
+						values = new Map();
+						written.set(node, values);
+					}
+					values.set(attr.name, next);
 					node.setAttribute(attr.name, next);
 				}
 			}
@@ -235,28 +250,27 @@ function redirectUrl(find = "", replacement = "") {
 	function escapeRegex(text) {
 		return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 	}
-	function parseRegex(input, fallback = /.?/) {
-		if (input === "") {
-			return fallback;
+	function parseRegex(input) {
+		if (!input.startsWith("/")) {
+			return new RegExp(escapeRegex(input), "g");
 		}
-		const match = /^\/([\s\S]*)\/([dgimsuvy]*)$/.exec(input);
-		if (match) {
-			try {
-				return new RegExp(match[1], match[2]);
-			} catch {
-				return fallback;
-			}
+		const end = input.lastIndexOf("/");
+		if (end === 0) {
+			return null;
 		}
 		try {
-			return new RegExp(escapeRegex(input), "g");
+			return new RegExp(input.slice(1, end), input.slice(end + 1));
 		} catch {
-			return fallback;
+			return null;
 		}
 	}
 	if (find === "") {
 		return;
 	}
 	const re = parseRegex(find);
+	if (re === null) {
+		return;
+	}
 	function apply() {
 		const current = location.href;
 		const next = current.replace(re, replacement);
@@ -270,19 +284,33 @@ function redirectUrl(find = "", replacement = "") {
 	}
 	function start() {
 		let lastHref = "";
+		let interval = null;
 		function check() {
-			const href = location.href;
-			if (href === lastHref) {
+			if (interval === null || location.href === lastHref) {
 				return;
 			}
-			lastHref = href;
-			apply(href);
+			lastHref = location.href;
+			apply();
 		}
-		check();
+		const observer = new MutationObserver(check);
+		function resume() {
+			if (interval !== null) {
+				return;
+			}
+			interval = setInterval(check, 250);
+			const root = document.documentElement || document;
+			observer.observe(root, { subtree: true, childList: true });
+			check();
+		}
+		function pause() {
+			clearInterval(interval);
+			interval = null;
+			observer.disconnect();
+		}
 		window.addEventListener("popstate", check, true);
 		window.addEventListener("hashchange", check, true);
-		window.addEventListener("pageshow", check, true);
-		// Cursed SPA navigation. Damn you.
+		window.addEventListener("pageshow", resume, true);
+		window.addEventListener("pagehide", pause, true);
 		try {
 			const pushState = history.pushState;
 			const replaceState = history.replaceState;
@@ -297,35 +325,7 @@ function redirectUrl(find = "", replacement = "") {
 				return out;
 			};
 		} catch {}
-		// DOM churn often follows route changes.
-		try {
-			const root = document.documentElement || document;
-			const observer = new MutationObserver(check);
-			observer.observe(root, {
-				subtree: true,
-				childList: true,
-				attributes: false,
-				characterData: false,
-			});
-			window.addEventListener(
-				"pagehide",
-				() => {
-					try {
-						observer.disconnect();
-					} catch {}
-				},
-				{ once: true, capture: true },
-			);
-		} catch {}
-		// Catch-all for isolated-world or weird router cases.
-		const interval = setInterval(check, 250);
-		window.addEventListener(
-			"pagehide",
-			() => {
-				clearInterval(interval);
-			},
-			{ once: true, capture: true },
-		);
+		resume();
 	}
 	start();
 }
@@ -494,22 +494,18 @@ function replaceInNodeText(
 	function escapeRegex(text) {
 		return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 	}
-	function parseRegex(input, fallback = /.?/) {
-		if (input === "") {
-			return fallback;
+	function parseRegex(input) {
+		if (!input.startsWith("/")) {
+			return new RegExp(escapeRegex(input), "g");
 		}
-		const match = /^\/([\s\S]*)\/([dgimsuvy]*)$/.exec(input);
-		if (match) {
-			try {
-				return new RegExp(match[1], match[2]);
-			} catch {
-				return fallback;
-			}
+		const end = input.lastIndexOf("/");
+		if (end === 0) {
+			return null;
 		}
 		try {
-			return new RegExp(escapeRegex(input), "g");
+			return new RegExp(input.slice(1, end), input.slice(end + 1));
 		} catch {
-			return fallback;
+			return null;
 		}
 	}
 	function runAt(state, fn) {
@@ -552,6 +548,10 @@ function replaceInNodeText(
 		return;
 	}
 	const re = parseRegex(find);
+	if (re === null) {
+		return;
+	}
+	const written = new WeakMap();
 	const directOnly = mode === "direct";
 	const excludedParents = new Set(["SCRIPT", "STYLE", "NOSCRIPT", "TEXTAREA"]);
 	function patchTextNode(textNode) {
@@ -559,12 +559,13 @@ function replaceInNodeText(
 			return;
 		}
 		const current = textNode.nodeValue || "";
-		if (current === "") {
+		if (current === "" || written.get(textNode) === current) {
 			return;
 		}
 		const next = current.replace(re, replacement);
 		re.lastIndex = 0;
 		if (next !== current) {
+			written.set(textNode, next);
 			textNode.nodeValue = next;
 		}
 	}
@@ -675,6 +676,7 @@ function hideUntilDomSettled(
 	let maxTimer = 0;
 	let lastHref = location.href;
 	let settledHref = "";
+	let interval = null;
 	function ensureStyle() {
 		if (!style.isConnected) {
 			(document.head || document.documentElement).appendChild(style);
@@ -718,7 +720,7 @@ function hideUntilDomSettled(
 		revealTimer = setTimeout(reveal, settleDelay);
 	}
 	function arm() {
-		if (location.href === settledHref) {
+		if (interval === null || location.href === settledHref) {
 			return;
 		}
 		if (armed) {
@@ -765,7 +767,7 @@ function hideUntilDomSettled(
 	}
 	function onRouteMaybe() {
 		const href = location.href;
-		if (href === lastHref) {
+		if (interval === null || href === lastHref) {
 			return;
 		}
 		lastHref = href;
@@ -775,16 +777,25 @@ function hideUntilDomSettled(
 	}
 	function start() {
 		const observer = new MutationObserver(onMutations);
-		observer.observe(document.documentElement, {
-			subtree: true,
-			childList: true,
-			attributes: false,
-			characterData: false,
-		});
-		arm();
+		function resume() {
+			if (interval !== null) {
+				return;
+			}
+			interval = setInterval(onRouteMaybe, 250);
+			observer.observe(document.documentElement, { subtree: true, childList: true });
+			onRouteMaybe();
+			arm();
+		}
+		function pause() {
+			clearInterval(interval);
+			interval = null;
+			observer.disconnect();
+			reveal(false);
+		}
 		window.addEventListener("popstate", onRouteMaybe, true);
 		window.addEventListener("hashchange", onRouteMaybe, true);
-		window.addEventListener("pageshow", onRouteMaybe, true);
+		window.addEventListener("pageshow", resume, true);
+		window.addEventListener("pagehide", pause, true);
 		try {
 			const pushState = history.pushState;
 			const replaceState = history.replaceState;
@@ -799,18 +810,7 @@ function hideUntilDomSettled(
 				return out;
 			};
 		} catch {}
-		const interval = setInterval(onRouteMaybe, 250);
-		window.addEventListener(
-			"pagehide",
-			() => {
-				try {
-					observer.disconnect();
-				} catch {}
-				clearInterval(interval);
-				reveal(false);
-			},
-			{ once: true, capture: true },
-		);
+		resume();
 	}
 	if (document.documentElement) {
 		start();
@@ -942,7 +942,7 @@ function forceSetCookie(
 		path = "/";
 	} else if (path === "none") {
 		path = "";
-	} else if (path !== "/") {
+	} else if (!path.startsWith("/") || /[^\x20-\x3A\x3C-\x7E]/.test(path)) {
 		return;
 	}
 	const parts = [`${name}=${value}`];

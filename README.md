@@ -14,6 +14,9 @@ rewrite page content, redirect URLs, and automate small site-specific tasks.
 
    https://raw.githubusercontent.com/JakeHPark/ublock-utils/main/ublock-utils.js
 
+   To pin a manual installation, replace the path segment <code>main</code>
+   with a full commit SHA.
+
 3. In **My filters**, add a rule for the site you want to change. Apply the
    filter and reload the page. Either the full scriptlet name or its short alias
    works in a rule.
@@ -21,8 +24,9 @@ rewrite page content, redirect URLs, and automate small site-specific tasks.
 The examples use placeholder hostnames. For the rewrite scriptlets, pass plain
 text for a literal match or use a JavaScript regex in
 <code>/pattern/flags</code> form. Use <code>g</code> in a regex to replace all
-matches and <code>$1</code> to insert the first capture group. An empty
-replacement removes the matched text.
+matches and <code>$1</code> to insert the first capture group. A pattern
+starting with <code>/</code> must be a valid regex literal. Invalid patterns
+skip the rule. An empty replacement removes the matched text.
 
 See the [uBlock Origin advanced settings documentation](https://github.com/gorhill/uBlock/wiki/Advanced-settings#userresourceslocation)
 for more resource loading and caching. To ensure the scriptlet remains loaded even after the cache gets purged, or to ensure that it loads immediately on startup, also set `autoUpdateAssetFetchPeriod`, `autoUpdateDelayAfterLaunch` and `autoUpdatePeriod` to `1`. This is especially relevant on Android. On Android, you may also need to enable the logger by adding `+logger` to `uiPopupConfig`.
@@ -54,6 +58,12 @@ The module enables advanced-user mode and points uBlock Origin at
 `ublock-utils.js`. It sets the three update values to `1` by default.
 Set `ublock-utils.forceImmediateUpdate = false;` to leave those update values
 to uBlock Origin or your own configuration.
+
+The module uses the same commit SHA as the locked flake input in the raw GitHub
+URL. Updating the input updates the scriptlet resource with it. For an
+uncommitted local checkout, set the profile's
+<code>extensions.settings."uBlock0@raymondhill.net".settings.hiddenSettings.userResourcesLocation</code>
+to a URL serving your test copy.
 
 ## Scriptlets
 
@@ -153,8 +163,9 @@ example.com##+js(huds, 150, 1000, .article-body)
 
 Sets a Secure cookie via <code>document.cookie</code>. The expiration can be
 <code>1day</code>, <code>1year</code>, or a signed number of seconds from now.
-Leave it empty for a session cookie. The path defaults to <code>/</code>; pass
-<code>none</code> to let the browser choose its default path.
+Leave it empty for a session cookie. The default path is <code>/</code>.
+Pass an absolute path such as <code>/preferences</code> to scope the cookie to
+that path, or <code>none</code> to let the browser choose its default path.
 
 The value supports <code>$now$</code> (Unix time in milliseconds),
 <code>$currentDate$</code> (UTC date string), and <code>$currentISODate$</code>
@@ -169,3 +180,12 @@ The value supports <code>$now$</code> (Unix time in milliseconds),
 <pre>
 example.com##+js(fsc, display_mode, compact, 1year, /, reload, 1, dontOverwrite, 1)
 </pre>
+
+## Tests
+
+Run <code>node --test</code> to run the regression suite. GitHub Actions also
+runs it on pushes and pull requests.
+
+## License
+
+[MIT](LICENSE).
